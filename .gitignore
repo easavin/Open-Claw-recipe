@@ -1,0 +1,56 @@
+# macOS clutter
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.cursor/
+
+# Direnv / dotenv (someone copying this repo may accidentally drop creds in)
+.env
+.env.*
+*.env
+.envrc
+
+# Python (in case anyone scripts something during contribution)
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+
+# Node (in case the recipe ever adds a tooling package.json)
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# OpenClaw artifacts that should NEVER be committed — credentials & state
+openclaw.json
+openclaw-*.log
+*.lock
+.openclaw/
+supervisor.log
+supervisor.out
+supervisor.err
+
+# Personal bot state files (in case someone clones this and runs the recipe inside the repo dir)
+agents/
+sessions/
+memory/
+workspace-state.json
+
+# Generic secret patterns — paranoid catch-all
+secrets/
+credentials/
+*.pem
+*.key
+*.p12
+id_rsa*
