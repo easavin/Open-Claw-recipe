@@ -38,7 +38,7 @@ Open [RECIPE.md](RECIPE.md), substitute the placeholders (`<USER_GEMINI_KEY>`, `
 4. **A Gemini API key** — from [Google AI Studio](https://aistudio.google.com/app/apikey), free, no card
 5. **Your numeric Telegram user ID** — DM [@userinfobot](https://t.me/userinfobot) to get it
 
-## The 12 anti-patterns the recipe encodes
+## The 15 anti-patterns the recipe encodes
 
 Every one of these cost real debugging time. The recipe pre-empts all of them:
 
@@ -54,6 +54,9 @@ Every one of these cost real debugging time. The recipe pre-empts all of them:
 10. ClawHub had ~12% of its skill registry compromised at one point — never install untrusted maintainers
 11. Telegram channel streams intermediate scratchpad as visible messages unless you set `streaming.mode: "off"` — and `streaming` must be an object, not a scalar
 12. Setting `BRAVE_API_KEY` enables web search **only** if `web_search` is also in `tools.alsoAllow` — same pattern for most provider-keyed tools
+13. For a **single-user personal bot, `exec.security=full` (YOLO) is the intended default**, not "dangerous" — OpenClaw's own docs say so; the strict mode is for enterprise/shared
+14. Use **`gogcli` for Google Workspace**, not Maton — Maton stores OAuth tokens on their servers; gogcli stores them locally in macOS Keychain
+15. Google OAuth consent screen: pick **Internal** if you have a Workspace domain (no unverified-app warning); External + test users only if using a personal `@gmail.com`
 
 ## What's in this repo
 

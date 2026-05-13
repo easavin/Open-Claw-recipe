@@ -517,6 +517,12 @@ Expected timing on each: <15 seconds. If any blows past 60s, something is wrong.
 
 12. **Don't assume an API key alone enables a tool.** Setting `BRAVE_API_KEY` is *necessary* for `web_search` but not sufficient — the `messaging` tools profile doesn't include `web_search` by default. Tool also has to be in `tools.alsoAllow`. Symptom: bot says *"I cannot search the web"* despite the key being live. Same pattern applies to most provider-keyed tools.
 
+13. **For a personal single-user OpenClaw bot, `exec.security=full` (YOLO) is the *intended* default — not "dangerous".** The strict allowlist mode is for enterprise/multi-tenant scenarios. Trying to run a personal Google Workspace bot with strict exec wastes hours and never quite works. OpenClaw's own exec-approvals docs state: *"YOLO is intended for trusted operator environments… personal setups where you trust the agent completely."* Defenses that still apply in YOLO: AGENTS.md house rules (which forbid destructive commands), `fs.workspaceOnly`, DM allowlist (only owner can talk to bot), supervisor monitoring.
+
+14. **Don't use Maton if `gogcli` works locally.** Maton's managed-OAuth broker stores Google OAuth tokens server-side — Maton can technically read/modify your Gmail/Calendar/Drive. `gogcli` (by Steipete, OpenClaw's creator) stores tokens in the macOS Keychain locally. Same functionality, no third-party data plane. Use Maton only for services that don't have a native CLI tool (e.g. HubSpot, Salesforce).
+
+15. **Internal vs External on Google's OAuth consent screen** — if you have a Google Workspace domain, pick "Internal" to skip the "unverified app" warning. External + adding yourself as a test user works for personal `@gmail.com` accounts but has more friction.
+
 ---
 
 ## Optional add-ons (not required for working bot)
@@ -552,10 +558,71 @@ Just having the API key isn't enough — the `web_search` tool also has to be ex
 3. Add Slack channel block to `openclaw.json`
 4. Pair similarly to Telegram
 
-### Google Calendar (via managed OAuth)
-1. Install: `openclaw skills install google-calendar-api`
-2. User signs up at Maton (the OAuth broker), connects Google Calendar
-3. Provide MATON_API_KEY to skill config
+### Google Workspace — Gmail, Calendar, Drive, Docs, Sheets (via gogcli)
+
+**The canonical path.** `gogcli` is Steipete's official Google Workspace CLI — same author as OpenClaw. No third-party broker (Maton stores OAuth tokens server-side; gogcli stores them in your macOS Keychain locally).
+
+**Prerequisite:** flip exec from `deny` to `full` (YOLO mode) — required for the bot to actually call gog. This is the documented OpenClaw default for personal single-user setups:
+
+```bash
+openclaw exec-policy preset yolo
+```
+
+This is fine for a personal trust boundary. The other guardrails (`fs=workspaceOnly`, DM allowlist, AGENTS.md house rules) still apply, and the supervisor still monitors.
+
+**Install gogcli + the OpenClaw skill:**
+
+```bash
+brew install steipete/tap/gogcli
+openclaw skills install gog
+```
+
+**Google Cloud setup** (one-time, ~5 min in browser):
+
+1. Go to https://console.cloud.google.com/projectcreate → create project (e.g. `<USER>-bot`)
+2. Enable APIs at https://console.cloud.google.com/apis/library:
+   - Gmail API, Google Calendar API, Google Drive API, Google Docs API, Google Sheets API
+3. Configure OAuth consent screen at https://console.cloud.google.com/auth/overview:
+   - **If you have a Google Workspace domain**: pick "Internal" → no verification warning
+   - **If using a personal `@gmail.com`**: pick "External" → add yourself as a test user
+4. Create OAuth client at https://console.cloud.google.com/apis/credentials:
+   - **+ Create Credentials → OAuth client ID → Application type: Desktop app**
+   - Download the JSON file
+
+**Wire it up:**
+
+```bash
+# Move the downloaded JSON somewhere safe (NOT public-shareable)
+mkdir -p <USER_PROJECT_DIR>/secrets
+chmod 700 <USER_PROJECT_DIR>/secrets
+mv ~/Downloads/client_secret_*.json <USER_PROJECT_DIR>/secrets/
+chmod 600 <USER_PROJECT_DIR>/secrets/*.json
+
+# Register the credentials with gogcli
+gog auth credentials <USER_PROJECT_DIR>/secrets/client_secret_*.json
+
+# Trigger the OAuth flow (opens browser — user authorizes scopes)
+gog auth add <USER_GOOGLE_EMAIL> --services gmail,calendar,drive,docs,sheets
+
+# Verify
+gog auth doctor --check
+```
+
+**Set `GOG_ACCOUNT` so bot doesn't need `--account` flag every call:**
+
+```bash
+echo "GOG_ACCOUNT=<USER_GOOGLE_EMAIL>" >> ~/.openclaw/.env
+chmod 600 ~/.openclaw/.env
+launchctl kickstart -k gui/$(id -u)/ai.openclaw.gateway
+```
+
+**Add `secrets/` to `.gitignore`** so the credentials JSON never gets committed:
+
+```bash
+echo -e "secrets/\n*.client_secret*.json\n.env*\n*token*.json" >> <USER_PROJECT_DIR>/.gitignore
+```
+
+**Test via the bot in Telegram:** *"What's on my calendar today?"* — should return real events in ~10–20s.
 
 ---
 
