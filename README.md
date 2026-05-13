@@ -38,7 +38,7 @@ Open [RECIPE.md](RECIPE.md), substitute the placeholders (`<USER_GEMINI_KEY>`, `
 4. **A Gemini API key** — from [Google AI Studio](https://aistudio.google.com/app/apikey), free, no card
 5. **Your numeric Telegram user ID** — DM [@userinfobot](https://t.me/userinfobot) to get it
 
-## The 11 anti-patterns the recipe encodes
+## The 12 anti-patterns the recipe encodes
 
 Every one of these cost real debugging time. The recipe pre-empts all of them:
 
@@ -53,6 +53,7 @@ Every one of these cost real debugging time. The recipe pre-empts all of them:
 9. Models promise async follow-up (*"I'll get back to you"*) — there is no async; the turn ends
 10. ClawHub had ~12% of its skill registry compromised at one point — never install untrusted maintainers
 11. Telegram channel streams intermediate scratchpad as visible messages unless you set `streaming.mode: "off"` — and `streaming` must be an object, not a scalar
+12. Setting `BRAVE_API_KEY` enables web search **only** if `web_search` is also in `tools.alsoAllow` — same pattern for most provider-keyed tools
 
 ## What's in this repo
 

@@ -515,15 +515,36 @@ Expected timing on each: <15 seconds. If any blows past 60s, something is wrong.
 
 11. **Don't leave Telegram streaming on default.** Without `channels.telegram.streaming.mode = "off"`, the bot streams its intermediate scratchpad ("User wants me to…") as a Telegram message, then overwrites it with the final answer. Even with `thinkingDefault: off`, the reasoning flash is visible to the user. Note: `streaming` must be an OBJECT — `channels.telegram.streaming: "off"` (scalar) is a legacy key that crashes the gateway with "must be object".
 
+12. **Don't assume an API key alone enables a tool.** Setting `BRAVE_API_KEY` is *necessary* for `web_search` but not sufficient — the `messaging` tools profile doesn't include `web_search` by default. Tool also has to be in `tools.alsoAllow`. Symptom: bot says *"I cannot search the web"* despite the key being live. Same pattern applies to most provider-keyed tools.
+
 ---
 
 ## Optional add-ons (not required for working bot)
 
-### Brave Search (so bot can browse the web)
-1. User signs up at https://brave.com/search/api/ (free tier, no card)
-2. Get API key
-3. `openclaw configure --section web` and provide it
-4. Restart daemon
+### Brave Search (so bot can actually browse the web)
+
+Just having the API key isn't enough — the `web_search` tool also has to be explicitly allowed in the `messaging` profile (it's not on by default). Two steps:
+
+1. User signs up at https://brave.com/search/api/ (free tier, 2000 queries/month, no card)
+2. Create API key in dashboard, copy it
+3. Save to OpenClaw env:
+   ```bash
+   grep -q '^BRAVE_API_KEY=' ~/.openclaw/.env \
+     && sed -i '' 's|^BRAVE_API_KEY=.*|BRAVE_API_KEY=<USER_BRAVE_KEY>|' ~/.openclaw/.env \
+     || echo 'BRAVE_API_KEY=<USER_BRAVE_KEY>' >> ~/.openclaw/.env
+   chmod 600 ~/.openclaw/.env
+   ```
+4. Allow the web tools in config (this is the step the docs leave out):
+   ```bash
+   python3 -c "
+   import json
+   c = json.load(open('/Users/$USER/.openclaw/openclaw.json'))
+   c['tools']['alsoAllow'] = list(set(c['tools'].get('alsoAllow', []) + ['web_search', 'web_fetch']))
+   json.dump(c, open('/Users/$USER/.openclaw/openclaw.json', 'w'), indent=2)
+   "
+   launchctl kickstart -k gui/$(id -u)/ai.openclaw.gateway
+   ```
+5. Verify by asking the bot about a recent news event it can't have in training data. If it returns *"I cannot search the web"*, the `alsoAllow` step didn't apply.
 
 ### Slack
 1. User creates app at https://api.slack.com/apps → bot token scopes → install → `xoxb-...`
