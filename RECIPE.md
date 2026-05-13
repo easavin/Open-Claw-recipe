@@ -138,10 +138,14 @@ c["tools"] = {
     "fs": {"workspaceOnly": True}
 }
 
-# Telegram channel — pairing required for new DMs, mentions required in groups
+# Telegram channel — pairing required for new DMs, mentions required in groups.
+# streaming.mode="off" suppresses the "User wants me to…" intermediate state
+# that the bot otherwise shows before overwriting with the final answer.
+# IMPORTANT: streaming must be an OBJECT with mode, not a scalar "off".
 c["channels"] = {
     "telegram": {
         "enabled": True,
+        "streaming": {"mode": "off"},
         "botToken": "<USER_TELEGRAM_BOT_TOKEN>",
         "dmPolicy": "pairing",
         "groups": {"*": {"requireMention": True}}
@@ -508,6 +512,8 @@ Expected timing on each: <15 seconds. If any blows past 60s, something is wrong.
 9. **Don't promise async follow-up in bot replies.** There's no "shortly"; once a Telegram message is sent, the turn ends.
 
 10. **Don't install community ClawHub skills from untrusted maintainers.** ~12% of ClawHub registry has been compromised at various times. Always verify scan status. Skills from `steipete` and `openclaw-bundled` are first-party-trust.
+
+11. **Don't leave Telegram streaming on default.** Without `channels.telegram.streaming.mode = "off"`, the bot streams its intermediate scratchpad ("User wants me to…") as a Telegram message, then overwrites it with the final answer. Even with `thinkingDefault: off`, the reasoning flash is visible to the user. Note: `streaming` must be an OBJECT — `channels.telegram.streaming: "off"` (scalar) is a legacy key that crashes the gateway with "must be object".
 
 ---
 
