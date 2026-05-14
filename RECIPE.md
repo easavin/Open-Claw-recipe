@@ -523,6 +523,16 @@ Expected timing on each: <15 seconds. If any blows past 60s, something is wrong.
 
 15. **Internal vs External on Google's OAuth consent screen** — if you have a Google Workspace domain, pick "Internal" to skip the "unverified app" warning. External + adding yourself as a test user works for personal `@gmail.com` accounts but has more friction.
 
+16. **macOS sleep kills Claude Code scheduled tasks mid-execution.** A task that fires while the Mac is asleep gets a few seconds in darkwake, then suspended. Tool calls launch but results never come back, no broadcast happens. For a Mac mini used as a personal server, **disable sleep entirely**: `sudo pmset -a sleep 0 disksleep 0 displaysleep 0 hibernatemode 0 standby 0 powernap 1`. Costs ~$1/month in extra electricity (M4 idle: 6W asleep → 10W awake). Apple designed Mac minis to be always-on; this is the documented pattern.
+
+17. **`openclaw skills` has no `uninstall` subcommand.** The CLI exposes `check`, `info`, `install`, `list`, `search`, `update` — nothing else. To remove a skill: `rm -rf <workspace>/skills/<slug>` + delete the `skills.entries.<slug>` entry from `~/.openclaw/openclaw.json` + restart daemon. The bot will hallucinate `openclaw skills uninstall <name>` syntax; tell it to do the manual cleanup instead.
+
+18. **Two scheduling systems coexist; don't confuse them.** Claude Code's scheduled tasks (managed via `mcp__scheduled-tasks__*`, stored at `~/.claude/scheduled-tasks/<id>/SKILL.md`) run full Claude/Opus sessions on cron. OpenClaw also has its OWN cron at `~/.openclaw/cron/jobs.json` (separate, rarely used). When the user asks "where's my morning briefing?", DON'T have the bot search ClawHub for "morning-briefing" skills — that's a different community-skill marketplace and almost always wrong. The brief is a Claude Code routine, not a ClawHub skill.
+
+19. **`openclaw message broadcast` doesn't support `parse_mode`.** No `--parse-mode` flag exists. If you want bold/italic/code formatting in Telegram messages (e.g. for the morning briefing), bypass openclaw and use direct Telegram API with `parse_mode=HTML`: read the bot token from `~/.openclaw/openclaw.json` at runtime and curl `https://api.telegram.org/bot<TOKEN>/sendMessage` with `parse_mode=HTML`. HTML-escape `<`, `>`, `&` in content. Supported tags: `<b>`, `<i>`, `<u>`, `<s>`, `<code>`, `<pre>` (NOT `<h1>`, `<br>`, `<p>`).
+
+20. **Bot can install the wrong "morning-briefing" skill from ClawHub.** When user asks the bot "where's my morning briefing?" or "install the morning briefing skill", the bot searches ClawHub and finds a dozen community-built `morning-briefing*` skills (most are paid-license, some are weather-only). It installs one, runs it, fails or returns garbage, then has to clean up. **Mitigation**: AGENTS.md and CLAUDE.md should explicitly tell the bot "morning briefing lives in `~/.claude/scheduled-tasks/morning-briefing/SKILL.md`, NOT a ClawHub skill — don't search ClawHub for it."
+
 ---
 
 ## Optional add-ons (not required for working bot)
@@ -624,6 +634,85 @@ echo -e "secrets/\n*.client_secret*.json\n.env*\n*token*.json" >> <USER_PROJECT_
 
 **Test via the bot in Telegram:** *"What's on my calendar today?"* — should return real events in ~10–20s.
 
+### Apple Notes (read-only) via `memo` CLI
+
+For users who keep notes/todos in macOS Notes.app. Read access via the community `memo` CLI.
+
+```bash
+# Install
+brew tap antoniorodr/memo
+brew install antoniorodr/memo/memo
+openclaw skills install apple-notes
+
+# First call triggers macOS Automation permission prompt — accept
+memo notes -fl
+```
+
+**Critical caveats** (add these to TOOLS.md so the bot doesn't fumble):
+- `-s` (search), `-e` (edit), `-d` (delete), `-m` (move) are **interactive** — the bot can't use them. Stick to: `memo notes`, `memo notes -f "<folder>"`, `memo notes -v N`, `memo notes -fl`.
+- Always pass `-nc` (no-cache) for fresh data — `memo` caches aggressively and won't see new notes/folders without it.
+- The bot cannot add content programmatically — `memo -a "Title"` only creates a title, the body opens an interactive editor. To add full todos via bot, use Apple Reminders (`apple-reminders` skill) instead.
+
+### Voice transcription via Whisper (local, no API key)
+
+So you can send Telegram voice messages and have the bot transcribe them.
+
+```bash
+openclaw skills install openai-whisper
+brew install openai-whisper      # ~390 MB (PyTorch + whisper-cli + base.en model)
+```
+
+First transcription downloads the model (~150 MB). Subsequent are ~5–10s on M4 (CPU only — vanilla whisper doesn't use Metal/GPU; for speed, install `local-whisper-cpp` skill instead which uses Metal).
+
+The bot recognizes voice attachments in Telegram automatically once whisper is in PATH — no config change needed.
+
+### Morning briefing as a Claude Code scheduled task
+
+NOT a ClawHub skill. Most "morning briefing" skills on ClawHub are paid-license or single-source. Roll your own using the scheduled-task pattern:
+
+```bash
+# In Claude Code, ask:
+# "Create a scheduled task called morning-briefing that runs Mon-Fri at 7am.
+#  Fetch today's calendar via gog, unread email via gog, weather from open-meteo
+#  (no API key), and 0-3 stories from each of: HN, TechCrunch, Bloomberg Markets,
+#  BBC World, Guardian World, NYT World. Send via direct Telegram API with
+#  parse_mode=HTML for bold formatting. Save the prompt at
+#  ~/.claude/scheduled-tasks/morning-briefing/SKILL.md."
+```
+
+Sources that actually work (Dec 2024+):
+- **Hacker News** — `https://hacker-news.firebaseio.com/v0/topstories.json` (item endpoint requires `?print=pretty`)
+- **TechCrunch** — `https://techcrunch.com/feed/`
+- **Bloomberg Markets** — `https://feeds.bloomberg.com/markets/news.rss` (Bloomberg has free RSS for markets, surprisingly)
+- **BBC World** — `https://feeds.bbci.co.uk/news/world/rss.xml`
+- **Guardian World** — `https://www.theguardian.com/world/rss`
+- **NYT World** — `https://rss.nytimes.com/services/xml/rss/nyt/World.xml`
+
+Sources that DO NOT work (paywalled their RSS):
+- ~~Reuters~~ — `reuters.com/world/rss` returns 401
+- ~~AP News~~ — `feeds.apnews.com/rss/apf-topnews` dead
+
+**Format with HTML via direct Telegram API** (since `openclaw message broadcast` has no `parse_mode`):
+
+```bash
+TOKEN=$(grep botToken ~/.openclaw/openclaw.json | sed -E 's|.*"botToken": *"([^"]+)".*|\1|')
+curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+  --data-urlencode "chat_id=<USER_TELEGRAM_ID>" \
+  --data-urlencode "parse_mode=HTML" \
+  --data-urlencode "disable_web_page_preview=true" \
+  --data-urlencode "text=${BRIEFING}"
+```
+
+### Mac always-on (required for reliable scheduled tasks)
+
+If you have ANY hourly/daily scheduled tasks (briefing, audit, hourly scripts), the Mac MUST NOT sleep. macOS suspends Claude Code processes within seconds of darkwake, so cron firings during sleep fail silently.
+
+```bash
+sudo pmset -a sleep 0 disksleep 0 displaysleep 0 hibernatemode 0 standby 0 powernap 1
+```
+
+Reversible: `sudo pmset -a sleep 30` (back to default 30 min). Verify with `pmset -g | grep -E 'sleep|standby|hibernate'`.
+
 ---
 
 ## Weekly audit (recommended scheduled task)
@@ -667,12 +756,25 @@ Set up a recurring Claude Code task (via `mcp__scheduled-tasks__create_scheduled
 
 ## End state
 
-After running this recipe end-to-end:
+After running this recipe end-to-end (with all add-ons):
 
 - Bot responds in Telegram in 4–10 seconds for normal questions
 - Supervisor catches dead polling, stuck locks, and timeout storms automatically
 - Cost: ~$1–5/month for moderate use on Gemini 2.5 Flash
-- All hardening intact: exec=deny, fs=workspace-only, loopback bind, pairing-only DMs
-- Weekly audit reports to Telegram
+- Voice messages auto-transcribe locally via Whisper (free, no API key)
+- Real Google Workspace access via gogcli (no third-party broker)
+- Web search via Brave (free tier)
+- Morning briefing arrives in Telegram weekday mornings with calendar, email, weather, news
+- Weekly audit reports to Telegram every Sunday
 
-If the user wants to add capabilities (web search, Slack, Calendar), follow the optional add-ons section.
+**Final safety posture** (after enabling Google Workspace):
+
+- `exec.security: full` (YOLO — documented OpenClaw default for personal use)
+- `fs.workspaceOnly: true` (bot can only touch the workspace)
+- Telegram `dmPolicy: pairing` (only owner can talk to bot)
+- AGENTS.md house rules forbid destructive ops, external send-without-confirm, money transactions
+- Supervisor monitors 24/7
+
+The "exec=deny" starting posture in Phase 4 above is for users who don't yet want Google Workspace automation — it's defensive overkill for a Mac mini in your home. Most users end at exec=full after enabling gogcli.
+
+If the user wants more capabilities (Slack, Apple Notes, Whisper, morning briefing, Mac always-on), follow the optional add-ons section above.

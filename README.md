@@ -6,13 +6,21 @@ This isn't a quick-start guide — it's the **distilled output of a full day of 
 
 ## What you get after running the recipe
 
+**Core (Phase 1–8):**
 - A Telegram bot that responds in 4–10 seconds via Google Gemini 2.5 Flash
-- Hardened config (`exec=deny`, `fs=workspace-only`, loopback bind, token auth)
+- Hardened config (`fs=workspace-only`, loopback bind, token auth, pairing-only DMs)
 - An external supervisor that auto-recovers from stuck sessions, watchdog timeouts, and dead Telegram polling
-- A pre-written `AGENTS.md` with safety rules, anti-bootstrap-chatter rules, and self-recovery rules
-- Telegram pairing flow with owner-only DMs
-- Optional add-ons: Slack, Google Calendar (managed OAuth), Brave web search
+- A pre-written `AGENTS.md` with safety rules, anti-bootstrap-chatter, and self-recovery rules
 - Weekly automated security audit (template included)
+
+**Optional add-ons (Section 9):**
+- 🗣 **Voice transcription** via local Whisper (`brew install openai-whisper`) — send Telegram voice notes, bot auto-transcribes
+- 📅 **Full Google Workspace** via Steipete's `gogcli` — Gmail, Calendar, Drive, Docs, Sheets, no third-party broker
+- 📝 **Apple Notes** read access via `memo` CLI
+- 🔎 **Web search** via Brave free tier
+- 💬 **Slack** channel (bot token)
+- ☀️ **Morning briefing** — Claude Code scheduled task, Mon-Fri, weather + calendar + email + curated news (HN, TechCrunch, Bloomberg, BBC, Guardian, NYT) with HTML formatting
+- 🔌 **Mac always-on** via `pmset` — required for reliable scheduled tasks
 
 Cost in practice: **~$1–5/month** for moderate personal use on Gemini Flash.
 
@@ -38,7 +46,7 @@ Open [RECIPE.md](RECIPE.md), substitute the placeholders (`<USER_GEMINI_KEY>`, `
 4. **A Gemini API key** — from [Google AI Studio](https://aistudio.google.com/app/apikey), free, no card
 5. **Your numeric Telegram user ID** — DM [@userinfobot](https://t.me/userinfobot) to get it
 
-## The 15 anti-patterns the recipe encodes
+## The 20 anti-patterns the recipe encodes
 
 Every one of these cost real debugging time. The recipe pre-empts all of them:
 
@@ -57,6 +65,11 @@ Every one of these cost real debugging time. The recipe pre-empts all of them:
 13. For a **single-user personal bot, `exec.security=full` (YOLO) is the intended default**, not "dangerous" — OpenClaw's own docs say so; the strict mode is for enterprise/shared
 14. Use **`gogcli` for Google Workspace**, not Maton — Maton stores OAuth tokens on their servers; gogcli stores them locally in macOS Keychain
 15. Google OAuth consent screen: pick **Internal** if you have a Workspace domain (no unverified-app warning); External + test users only if using a personal `@gmail.com`
+16. **macOS sleep kills Claude Code scheduled tasks** — for a Mac mini used as a personal server, `sudo pmset -a sleep 0 disksleep 0 displaysleep 0 hibernatemode 0 standby 0` to never sleep (~$1/mo extra electricity)
+17. **`openclaw skills` has no `uninstall` subcommand** — manual `rm -rf` + edit `~/.openclaw/openclaw.json`; the bot will hallucinate the command
+18. **Two scheduling systems exist: Claude Code routines and OpenClaw cron** — the morning briefing lives in Claude Code, not ClawHub; don't confuse them
+19. **`openclaw message broadcast` doesn't support `parse_mode`** — for HTML/bold formatting use direct Telegram API; read bot token from `~/.openclaw/openclaw.json` at runtime
+20. **Bot will install wrong "morning-briefing" skills from ClawHub** — most are paid-license or weather-only; AGENTS.md must tell bot the brief is a Claude Code routine, not a skill
 
 ## What's in this repo
 
